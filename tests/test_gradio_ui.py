@@ -377,3 +377,49 @@ class TestPullMessagesFromStep:
         step = UnsupportedStep()
         with pytest.raises(ValueError, match="Unsupported step type"):
             list(pull_messages_from_step(step))
+
+    def test_stream_response_preserves_outputs_when_stream_outputs_enabled(self):
+        """Test GradioUI._stream_response retains planning and model outputs when stream_outputs=True."""
+        from smolagents.models import ChatMessageStreamDelta
+
+        planning_step = PlanningStep(
+            plan="1. Plan step",
+            model_input_messages=[],
+            model_output_message=Mock(),
+            token_usage=TokenUsage(input_tokens=10, output_tokens=5),
+            timing=Timing(start_time=0.0, end_time=1.0),
+        )
+        action_step = ActionStep(
+            step_number=1,
+            model_output="Model thought",
+            tool_calls=[ToolCall(name="test_tool", arguments={"x": 1}, id="call_1")],
+            observations="ok",
+            token_usage=TokenUsage(input_tokens=20, output_tokens=10),
+            timing=Timing(start_time=1.0, end_time=2.0),
+        )
+        final_step = FinalAnswerStep(output="Done")
+
+        agent = Mock()
+        agent.stream_outputs = True
+        agent.name = "test_agent"
+        agent.run.return_value = iter(
+            [
+                ChatMessageStreamDelta(content="1. Plan step"),
+                planning_step,
+                ChatMessageStreamDelta(content="Model thought"),
+                action_step,
+                final_step,
+            ]
+        )
+
+        ui = GradioUI(agent)
+        final_messages = None
+        for messages in ui._stream_response("hello", []):
+            final_messages = list(messages)
+
+        assert final_messages is not None
+        contents = [m.content for m in final_messages]
+        assert any("**Planning step**" in str(c) for c in contents)
+        assert any("1. Plan step" in str(c) for c in contents)
+        assert any("**Step 1**" in str(c) for c in contents)
+        assert any("Model thought" in str(c) for c in contents)

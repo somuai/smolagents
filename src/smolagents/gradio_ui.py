@@ -396,7 +396,7 @@ class GradioUI:
 
                 for msg in pull_messages_from_step(
                     event,
-                    skip_model_outputs=getattr(self.agent, "stream_outputs", False),
+                    skip_model_outputs=False,
                 ):
                     all_messages.append(
                         gr.ChatMessage(
