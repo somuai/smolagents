@@ -100,13 +100,12 @@ def _process_action_step(step_log: ActionStep, skip_model_outputs: bool = False)
         model_output = _clean_model_output(step_log.model_output)
         yield gr.ChatMessage(role=MessageRole.ASSISTANT, content=model_output, metadata={"status": "done"})
 
-    # For tool calls, create a parent message
-    if getattr(step_log, "tool_calls", []):
-        first_tool_call = step_log.tool_calls[0]
-        used_code = first_tool_call.name == "python_interpreter"
+    # For tool calls, create a message for each tool call in the step
+    for tool_call in getattr(step_log, "tool_calls", []) or []:
+        used_code = tool_call.name == "python_interpreter"
 
         # Process arguments based on type
-        args = first_tool_call.arguments
+        args = tool_call.arguments
         if isinstance(args, dict):
             content = str(args.get("answer", str(args)))
         else:
@@ -117,15 +116,14 @@ def _process_action_step(step_log: ActionStep, skip_model_outputs: bool = False)
             content = _format_code_content(content)
 
         # Create the tool call message
-        parent_message_tool = gr.ChatMessage(
+        yield gr.ChatMessage(
             role=MessageRole.ASSISTANT,
             content=content,
             metadata={
-                "title": f"🛠️ Used tool {first_tool_call.name}",
+                "title": f"🛠️ Used tool {tool_call.name}",
                 "status": "done",
             },
         )
-        yield parent_message_tool
 
     # Display execution logs if they exist
     if getattr(step_log, "observations", "") and step_log.observations.strip():

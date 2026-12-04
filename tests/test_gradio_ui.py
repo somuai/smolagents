@@ -274,6 +274,27 @@ class TestPullMessagesFromStep:
         )
         assert expected in tool_message.content
 
+    def test_action_step_with_multiple_tool_calls(self):
+        """Regression test for #3390: all tool calls in a step yield a tool card."""
+        step = ActionStep(
+            step_number=1,
+            tool_calls=[
+                ToolCall(name="lookup_word", arguments={"word": "alpha"}, id="1"),
+                ToolCall(name="lookup_word", arguments={"word": "beta"}, id="2"),
+            ],
+            timing=Timing(start_time=1.0, end_time=2.5),
+            token_usage=TokenUsage(input_tokens=100, output_tokens=50),
+        )
+        messages = list(pull_messages_from_step(step))
+        tool_messages = [
+            msg
+            for msg in messages
+            if msg.role == "assistant" and msg.metadata and msg.metadata.get("title", "").startswith("🛠️")
+        ]
+        assert len(tool_messages) == 2
+        assert "alpha" in tool_messages[0].content
+        assert "beta" in tool_messages[1].content
+
     def test_action_step_with_error(self):
         """Test ActionStep with error."""
         step = ActionStep(
