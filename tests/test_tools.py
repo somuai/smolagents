@@ -1066,3 +1066,68 @@ def test_validate_tool_arguments_nullable(scenario, type_hint, default, input_va
     else:
         # Should not raise any exception
         validate_tool_arguments(test_tool, input_dict)
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"x": 5},
+        {"x": 2.5},
+        {"x": "hello"},
+        5,
+        2.5,
+        "hello",
+    ],
+)
+def test_validate_tool_arguments_union_types(arguments):
+    @tool
+    def union_tool(x: float | str) -> str:
+        """Echo.
+
+        Args:
+            x: A number or a string.
+        """
+        return str(x)
+
+    validate_tool_arguments(union_tool, arguments)
+
+
+def test_validate_tool_arguments_union_any_and_nullable():
+    from typing import Any
+
+    @tool
+    def any_union_tool(x: Any | str) -> str:
+        """Echo any or str.
+
+        Args:
+            x: Any value or string.
+        """
+        return str(x)
+
+    @tool
+    def nullable_tool(x: int | None = None) -> str:
+        """Echo optional int.
+
+        Args:
+            x: Optional integer.
+        """
+        return str(x)
+
+    validate_tool_arguments(any_union_tool, {"x": [1, 2]})
+    validate_tool_arguments(any_union_tool, [1, 2])
+    validate_tool_arguments(nullable_tool, None)
+    validate_tool_arguments(nullable_tool, {"x": None})
+
+    @tool
+    def strict_union_tool(x: float | str) -> str:
+        """Echo.
+
+        Args:
+            x: A number or a string.
+        """
+        return str(x)
+
+    with pytest.raises(TypeError):
+        validate_tool_arguments(strict_union_tool, {"x": [1, 2]})
+    with pytest.raises(TypeError):
+        validate_tool_arguments(strict_union_tool, [1, 2])

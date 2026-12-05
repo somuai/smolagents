@@ -1358,6 +1358,18 @@ def get_tools_definition_code(tools: dict[str, Tool]) -> str:
     return tool_definition_code
 
 
+def _is_valid_argument_type(actual_type: str, expected_type: str | list[str], nullable: bool) -> bool:
+    """Return True if actual_type satisfies expected_type (single type or union list)."""
+    expected_types = [expected_type] if isinstance(expected_type, str) else expected_type
+    if "any" in expected_types or (actual_type == "null" and nullable):
+        return True
+    if actual_type in expected_types:
+        return True
+    if actual_type == "integer" and "number" in expected_types:
+        return True
+    return False
+
+
 def validate_tool_arguments(tool: Tool, arguments: Any) -> None:
     """Validate tool arguments against tool's input schema.
 
@@ -1391,14 +1403,7 @@ def validate_tool_arguments(tool: Tool, arguments: Any) -> None:
             expected_type = tool.inputs[key]["type"]
             expected_type_is_nullable = tool.inputs[key].get("nullable", False)
 
-            # Type is valid if it matches, is "any", or is null for nullable parameters
-            if (
-                (actual_type != expected_type if isinstance(expected_type, str) else actual_type not in expected_type)
-                and expected_type != "any"
-                and not (actual_type == "null" and expected_type_is_nullable)
-            ):
-                if actual_type == "integer" and expected_type == "number":
-                    continue
+            if not _is_valid_argument_type(actual_type, expected_type, expected_type_is_nullable):
                 raise TypeError(f"Argument {key} has type '{actual_type}' but should be '{tool.inputs[key]['type']}'")
 
         for key, schema in tool.inputs.items():
@@ -1407,8 +1412,11 @@ def validate_tool_arguments(tool: Tool, arguments: Any) -> None:
                 raise ValueError(f"Argument {key} is required")
         return None
     else:
-        expected_type = list(tool.inputs.values())[0]["type"]
-        if _get_json_schema_type(type(arguments))["type"] != expected_type and not expected_type == "any":
+        schema = list(tool.inputs.values())[0]
+        expected_type = schema["type"]
+        expected_type_is_nullable = schema.get("nullable", False)
+        actual_type = _get_json_schema_type(type(arguments))["type"]
+        if not _is_valid_argument_type(actual_type, expected_type, expected_type_is_nullable):
             raise TypeError(f"Argument has type '{type(arguments).__name__}' but should be '{expected_type}'")
 
 
