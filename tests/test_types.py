@@ -13,11 +13,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import os
+import sys
 import tempfile
 import unittest
 import uuid
+from types import SimpleNamespace
 
 import PIL.Image
+import pytest
 
 from smolagents.agent_types import AgentAudio, AgentImage, AgentText
 
@@ -116,3 +119,39 @@ class AgentTextTests(unittest.TestCase):
 
         self.assertEqual(string, agent_type.to_string())
         self.assertEqual(string, agent_type.to_raw())
+
+
+def test_agent_image_to_string_failure_cleans_tempdir_and_resets_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    agent_type = AgentImage(PIL.Image.new("CMYK", (4, 4)))
+
+    with pytest.raises(OSError):
+        agent_type.to_string()
+
+    assert agent_type._path is None
+    assert list(tmp_path.iterdir()) == []
+
+    with pytest.raises(OSError):
+        agent_type.to_string()
+
+
+def test_agent_audio_to_string_failure_cleans_tempdir_and_resets_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    def failing_write(*args, **kwargs):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setitem(sys.modules, "soundfile", SimpleNamespace(write=failing_write))
+    agent_type = AgentAudio.__new__(AgentAudio)
+    agent_type._path = None
+    agent_type._tensor = [0.0, 0.1]
+    agent_type.samplerate = 16000
+
+    with pytest.raises(RuntimeError, match="disk full"):
+        agent_type.to_string()
+
+    assert agent_type._path is None
+    assert list(tmp_path.iterdir()) == []
+
+    with pytest.raises(RuntimeError, match="disk full"):
+        agent_type.to_string()

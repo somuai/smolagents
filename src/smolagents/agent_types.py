@@ -15,8 +15,10 @@
 import logging
 import os
 import pathlib
+import shutil
 import tempfile
 import uuid
+from collections.abc import Callable
 from io import BytesIO
 from typing import Any
 
@@ -142,9 +144,10 @@ class AgentImage(AgentType, PIL.Image.Image):
             return self._path
 
         if self._raw is not None:
-            directory = tempfile.mkdtemp()
-            self._path = os.path.join(directory, str(uuid.uuid4()) + ".png")
-            self._raw.save(self._path, format="png")
+            self._path = _serialize_to_temp_file(
+                ".png",
+                lambda path: self._raw.save(path, format="png"),
+            )
             return self._path
 
         if self._tensor is not None:
@@ -155,9 +158,10 @@ class AgentImage(AgentType, PIL.Image.Image):
             # There is likely simpler than load into image into save
             img = PIL.Image.fromarray((255 - array * 255).astype(np.uint8))
 
-            directory = tempfile.mkdtemp()
-            self._path = os.path.join(directory, str(uuid.uuid4()) + ".png")
-            img.save(self._path, format="png")
+            self._path = _serialize_to_temp_file(
+                ".png",
+                lambda path: img.save(path, format="png"),
+            )
 
             return self._path
 
@@ -245,10 +249,23 @@ class AgentAudio(AgentType, str):
             return self._path
 
         if self._tensor is not None:
-            directory = tempfile.mkdtemp()
-            self._path = os.path.join(directory, str(uuid.uuid4()) + ".wav")
-            sf.write(self._path, self._tensor, samplerate=self.samplerate)
+            self._path = _serialize_to_temp_file(
+                ".wav",
+                lambda path: sf.write(path, self._tensor, samplerate=self.samplerate),
+            )
             return self._path
+
+
+def _serialize_to_temp_file(suffix: str, writer: Callable[[str], None]) -> str:
+    """Serialize content into a new temp directory, cleaning up on failure."""
+    directory = tempfile.mkdtemp()
+    path = os.path.join(directory, str(uuid.uuid4()) + suffix)
+    try:
+        writer(path)
+    except BaseException:
+        shutil.rmtree(directory, ignore_errors=True)
+        raise
+    return path
 
 
 _AGENT_TYPE_MAPPING = {"string": AgentText, "image": AgentImage, "audio": AgentAudio}
