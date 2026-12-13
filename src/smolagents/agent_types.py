@@ -139,7 +139,7 @@ class AgentImage(AgentType, PIL.Image.Image):
         version of the image.
         """
         if self._path is not None:
-            return self._path
+            return str(self._path)
 
         if self._raw is not None:
             directory = tempfile.mkdtemp()
@@ -242,7 +242,7 @@ class AgentAudio(AgentType, str):
         import soundfile as sf
 
         if self._path is not None:
-            return self._path
+            return str(self._path)
 
         if self._tensor is not None:
             directory = tempfile.mkdtemp()

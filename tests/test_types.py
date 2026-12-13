@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import os
+import pathlib
 import tempfile
 import unittest
 import uuid
@@ -65,6 +66,20 @@ class AgentAudioTests(unittest.TestCase):
         self.assertTrue(torch.allclose(tensor, agent_type.to_raw(), atol=1e-4))
         self.assertEqual(agent_type.to_string(), path)
 
+    def test_from_path_returns_str(self):
+        import soundfile as sf
+        import torch
+
+        tensor = torch.rand(12, dtype=torch.float64) - 0.5
+        path = pathlib.Path(get_new_path(suffix=".wav"))
+        sf.write(path, tensor, 16000)
+
+        agent_type = AgentAudio(path)
+
+        self.assertIsInstance(agent_type.to_string(), str)
+        self.assertEqual(agent_type.to_string(), str(path))
+        self.assertEqual(str(agent_type), str(path))
+
 
 @require_torch
 class TestAgentImage:
@@ -116,3 +131,28 @@ class AgentTextTests(unittest.TestCase):
 
         self.assertEqual(string, agent_type.to_string())
         self.assertEqual(string, agent_type.to_raw())
+
+
+def test_agent_image_from_path_returns_str(tmp_path):
+    path = tmp_path / "example.png"
+    agent_type = AgentImage(path)
+
+    assert isinstance(agent_type.to_string(), str)
+    assert agent_type.to_string() == str(path)
+    assert str(agent_type) == str(path)
+
+
+def test_agent_audio_from_path_returns_str(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    monkeypatch.setattr("smolagents.agent_types._is_package_available", lambda _pkg: True)
+    monkeypatch.setitem(sys.modules, "soundfile", types.ModuleType("soundfile"))
+    monkeypatch.setitem(sys.modules, "torch", types.ModuleType("torch"))
+
+    path = tmp_path / "example.wav"
+    agent_type = AgentAudio(path)
+
+    assert isinstance(agent_type.to_string(), str)
+    assert agent_type.to_string() == str(path)
+    assert str(agent_type) == str(path)
