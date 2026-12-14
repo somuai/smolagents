@@ -1430,6 +1430,15 @@ shift_intervals
         assert "SyntaxError" in str(e)
         assert "     ^" in str(e)
 
+    def test_syntax_error_resets_print_outputs(self):
+        state = {}
+        evaluate_python_code("print('step 1 output')", static_tools={"print": print}, state=state)
+        assert state["_print_outputs"].value == "step 1 output\n"
+
+        with pytest.raises(InterpreterError):
+            evaluate_python_code("def bad_syntax(\n    pass", static_tools={"print": print}, state=state)
+        assert state["_print_outputs"].value == ""
+
     def test_close_matches_subscript(self):
         code = 'capitals = {"Czech Republic": "Prague", "Monaco": "Monaco", "Bhutan": "Thimphu"};capitals["Butan"]'
         with pytest.raises(Exception) as e:
