@@ -2247,6 +2247,23 @@ print("Ok, calculation done!")""")
         agent.run("Test run")
         assert "open" in agent.python_executor.static_tools
 
+    def test_code_agent_logs_without_trailing_newline(self):
+        agent = CodeAgent(tools=[], model=MagicMock())
+        agent.python_executor = MagicMock()
+        agent.python_executor.return_value = MagicMock(
+            output=42,
+            logs="hello",
+            is_final_answer=False,
+        )
+        memory_step = ActionStep(step_number=1, timing=Timing(start_time=0))
+        model_message = ChatMessage(
+            role=MessageRole.ASSISTANT,
+            content="```python\nprint('hello', end='')\n42\n```",
+        )
+        agent.model.generate.return_value = model_message
+        list(agent._step_stream(memory_step))
+        assert memory_step.observations == "Execution logs:\nhello\nLast output from code snippet:\n42"
+
     @pytest.mark.parametrize("agent_dict_version", ["v1.9", "v1.10", "v1.20"])
     def test_from_folder(self, agent_dict_version, get_agent_dict):
         agent_dict = get_agent_dict(agent_dict_version)
